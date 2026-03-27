@@ -106,7 +106,6 @@
 
 
 
-
 # Индивидуальная часть задания
 # Контейнер выявления аномальных или несанкционированных обращений к данным виртуальных машин
 import pandas as pd
@@ -114,37 +113,41 @@ import matplotlib.pyplot as plt
 import numpy as np
 import random
 import math
+import json
+import sys
 from datetime import datetime, timedelta
 
-Base_frequency_per_second = 1      # норма: 1 запрос в секунду
-Minor_overhead_percent = 20        # 20% сверх нормы считается небольшим превышением
-Critical_threshold = math.ceil(Base_frequency_per_second * (1 + Minor_overhead_percent / 100)) # порог критического превышения (округление вверх)
+USERS_FILE = "users.json"
+VMS_FILE = "vms.json"
+POLICIES_FILE = "policies.json"
+try:
+    with open(USERS_FILE, 'r', encoding='utf-8') as f:
+        users_db = json.load(f)
+except Exception as e:
+    print("Ошибка: не найден реестр пользователей или повреждён файл", USERS_FILE)
+    print(e)
+    sys.exit(1)
+try:
+    with open(VMS_FILE, 'r', encoding='utf-8') as f:
+        vms_db = json.load(f)
+except Exception as e:
+    print("Ошибка: не удалось загрузить реестр ВМ", VMS_FILE)
+    print(e)
+    sys.exit(1)
+try:
+    with open(POLICIES_FILE, 'r', encoding='utf-8') as f:
+        policies = json.load(f)
+except Exception as e:
+    print("Ошибка: не удалось загрузить файл политик", POLICIES_FILE)
+    print(e)
+    sys.exit(1)
+users = list(users_db.keys())
+vms = list(vms_db.keys())
 
-Temporary_block_seconds = 600       # блокировка на 600 секунд при критической аномалии
-
- # Легитимные пользователи
-users = ['Геолог', 'Петрофизик', 'Инженер-разработчик', 'Оператор', 'Аудитор']
-
-# Виртуальные машины с данными
-vms = [
-    'Геологическая модель (RMS)',
-    'Симуляция резервуара (Tempest)',
-    'Телеметрия скважин (OpsLink)',
-    'Корпоративная БД (Epos)'
-]
-
-# Политика доступа
-policy = {
-    'Геолог':                {'Геологическая модель (RMS)': 'readwrite', 'Симуляция резервуара (Tempest)': 'read', 'Телеметрия скважин (OpsLink)': None, 'Корпоративная БД (Epos)': None},
-    'Петрофизик':            {'Геологическая модель (RMS)': 'read',    'Симуляция резервуара (Tempest)': 'readwrite', 'Телеметрия скважин (OpsLink)': None, 'Корпоративная БД (Epos)': 'read'},
-    'Инженер-разработчик':   {'Геологическая модель (RMS)': 'readwrite', 'Симуляция резервуара (Tempest)': 'readwrite', 'Телеметрия скважин (OpsLink)': 'read', 'Корпоративная БД (Epos)': 'readwrite'},
-    'Оператор':              {'Геологическая модель (RMS)': None,       'Симуляция резервуара (Tempest)': None,       'Телеметрия скважин (OpsLink)': 'read', 'Корпоративная БД (Epos)': None},
-    'Аудитор':               {'Геологическая модель (RMS)': 'read',    'Симуляция резервуара (Tempest)': 'read',    'Телеметрия скважин (OpsLink)': 'read', 'Корпоративная БД (Epos)': 'read'}
-}
-
+# Функция проверки политики доступа
 def check_policy(user, vm, action):
     """Проверка доступа по политике"""
-    rights = policy.get(user, {}).get(vm)
+    rights = policies.get(user, {}).get(vm)
     if rights is None:
         return False, "Нет доступа к этим данным"
     if action == 'read' and rights in ('read', 'readwrite'):
@@ -153,16 +156,20 @@ def check_policy(user, vm, action):
         return True, "Разрешена запись"
     return False, f"Операция '{action}' не разрешена"
 
-print("=" * 70)
-print("Расчёт: генерация событий доступа")
-print("=" * 70)
+#-------- Основные параметры [1],[2],[3],[4]
+Base_frequency_per_second = 10      # норма запросов в секунду
+Minor_overhead_percent = 20        # не критичное превышение (в процентах)
+Critical_threshold = math.ceil(Base_frequency_per_second * (1 + Minor_overhead_percent / 100)) # порог критического превышения
+Temporary_block_seconds = 60 # блокировка при критической аномалии
 
-start_time = datetime.now() - timedelta(minutes=5) # имитация накопленных логов за последние 5 минут работы системы
+print("=" * 70)
+print("Генерация событий доступа, проверка политики и детекция аномалий")
+print("=" * 70)
+start_time = datetime.now() - timedelta(minutes=5)
 events = []
 
-# ---------------------------------------------------------------------------
-# Генерация событий доступа  
-for i in range(5): # генерация 5 случайных событий от злоумышленника.
+# Генерация событий доступа
+for i in range(5):
     timestamp = start_time + timedelta(seconds=random.randint(0, 300))
     vm = random.choice(vms)
     action = random.choice(['read', 'write'])
@@ -172,9 +179,8 @@ for i in range(5): # генерация 5 случайных событий от
         'vm': vm,
         'action': action,
         'policy_allowed': False,
-        'policy_reason': "Пользователь не найден в системе"
+        'policy_reason': "Пользователь не найден в базе"
     })
-
 
 timestamp = start_time + timedelta(seconds=random.randint(30, 90))
 events.append({
@@ -238,16 +244,15 @@ for i in range(25):
 
 for i in range(100):
     timestamp = start_time + timedelta(seconds=random.randint(0, 300))
-    user = random.choice(['Геолог', 'Петрофизик', 'Инженер-разработчик', 'Оператор', 'Аудитор'])
-    available_vms = [vm for vm in vms if policy.get(user, {}).get(vm) is not None]
+    user = random.choice(users)
+    user_policies = policies.get(user, {})
+    available_vms = [vm for vm in vms if user_policies.get(vm) is not None]
     if not available_vms:
         available_vms = vms
     vm = random.choice(available_vms)
-    rights = policy.get(user, {}).get(vm)
+    rights = user_policies.get(vm)
     if rights == 'readwrite':
         action = random.choice(['read', 'write'])
-    elif rights in ('read', None):
-        action = 'read'
     else:
         action = 'read'
 
@@ -260,18 +265,20 @@ for i in range(100):
         'policy_allowed': allowed,
         'policy_reason': reason
     })
-# ---------------------------------------------------------------------------
+
 # Сортируем по времени
 events.sort(key=lambda x: x['timestamp'])
 df = pd.DataFrame(events)
 df['time_str'] = df['timestamp'].dt.strftime('%H:%M:%S.%f')[:-3]
 
-# Детекция аномальной частоты 
+# Детекция аномалий
 df['is_frequency_anomaly'] = False
 df['requests_per_second'] = 0
 df['is_critical_anomaly'] = False
+df['final_allowed'] = False
+df['final_reason'] = ""
 
-blocked_users_vm = {}  
+blocked_users_vm = {}
 
 for idx, row in df.iterrows():
     t = row['timestamp']
@@ -279,9 +286,10 @@ for idx, row in df.iterrows():
     vm = row['vm']
 
     if user == 'Злоумышленник':
+        df.at[idx, 'final_allowed'] = False
+        df.at[idx, 'final_reason'] = "Пользователь не авторизован"
         continue
 
-    # Проверяем временную блокировку
     key = (user, vm)
     if key in blocked_users_vm and t < blocked_users_vm[key]:
         df.at[idx, 'final_allowed'] = False
@@ -290,33 +298,34 @@ for idx, row in df.iterrows():
         df.at[idx, 'is_critical_anomaly'] = True
         continue
 
-    # Считаем количество запросов за последнюю секунду
     mask = (df['timestamp'] >= t - timedelta(seconds=1)) & (df['timestamp'] <= t) & (df['user'] == user) & (df['vm'] == vm)
     count = mask.sum()
     df.at[idx, 'requests_per_second'] = count
 
     if count > Base_frequency_per_second:
-        is_critical = count > Critical_threshold
-
+        # Аномалия (превышение)
         df.at[idx, 'final_allowed'] = False
         df.at[idx, 'is_frequency_anomaly'] = True
-        df.at[idx, 'is_critical_anomaly'] = is_critical
 
-        if is_critical:
-            df.at[idx, 'final_reason'] = f"Критическое превышение частоты ({count} > {Critical_threshold:.0f} запросов/сек)"
+        if count > Critical_threshold:
+            # Критическая аномалия
+            df.at[idx, 'is_critical_anomaly'] = True
+            df.at[idx, 'final_reason'] = f"Критическое превышение частоты ({count} > {Critical_threshold} RPS)"
             blocked_users_vm[key] = t + timedelta(seconds=Temporary_block_seconds)
         else:
-            df.at[idx, 'final_reason'] = f"Превышение частоты ({count} запросов/сек)"
+            # Обычная аномалия
+            df.at[idx, 'final_reason'] = f"Превышение частоты ({count} RPS)"
     else:
+        # Норма
         df.at[idx, 'final_allowed'] = df.at[idx, 'policy_allowed']
         df.at[idx, 'final_reason'] = df.at[idx, 'policy_reason']
 
-# Статистика
-total_events = len(df) # Всего событий
-final_allowed = df['final_allowed'].sum() # разрешено
-final_denied = total_events - final_allowed # запрещено
-anomaly_events = df['is_frequency_anomaly'].sum() # заблокировано из-за превышения допустимой частоты
-critical_anomaly_events = df['is_critical_anomaly'].sum() # число критических (с временной блокировкой)
+# Статистика и вывод
+total_events = len(df)
+final_allowed = df['final_allowed'].sum()
+final_denied = total_events - final_allowed
+anomaly_events = df['is_frequency_anomaly'].sum()
+critical_anomaly_events = df['is_critical_anomaly'].sum()
 
 attacker_events = df[df['user'] == 'Злоумышленник']
 attacker_count = len(attacker_events)
@@ -335,8 +344,8 @@ if attacker_by_vm:
     for vm, count in attacker_by_vm.items():
         print(f"  - {vm}: {count} раз")
 
-# Статистика по легитимным пользователям
 df_legit = df[df['user'] != 'Злоумышленник']
+
 user_stats = df_legit.groupby(['user', 'final_allowed']).size().unstack(fill_value=0)
 user_stats.columns = ['Запрещено', 'Разрешено']
 user_stats['Всего'] = user_stats['Запрещено'] + user_stats['Разрешено']
@@ -345,13 +354,6 @@ user_stats = user_stats[['Разрешено', 'Запрещено', 'Всего
 critical_by_user = df_legit[df_legit['is_critical_anomaly']].groupby('user').size()
 user_stats['Критических аномалий'] = critical_by_user.reindex(user_stats.index, fill_value=0)
 
-# Статистика по виртуальным машинам
-vm_stats = df_legit.groupby(['vm', 'final_allowed']).size().unstack(fill_value=0)
-vm_stats.columns = ['Запрещено', 'Разрешено']
-vm_stats['Всего'] = vm_stats['Запрещено'] + vm_stats['Разрешено']
-vm_stats = vm_stats[['Разрешено', 'Запрещено', 'Всего']]
-
-# Контейнер табличного представления
 print("\n" + "=" * 70)
 print("Табличное представление (легитимные пользователи)")
 print("=" * 70)
@@ -359,45 +361,42 @@ print("=" * 70)
 print("\nСтатистика по пользователям:")
 print(user_stats.to_string())
 
-print("\nСтатистика по виртуальным машинам:")
-print(vm_stats.to_string())
+#Контейнер визуализации результатов
 
-# Контейнер визуализации
-# Столбчатая диаграмма по пользователям
-if not user_stats.empty:
-    plt.figure()
-    x = np.arange(len(user_stats.index))
-    width = 0.35
-    allowed_vals = user_stats['Разрешено'].tolist()
-    denied_vals = user_stats['Запрещено'].tolist()
+labels = ['Разрешено', 'Запрещено']
+sizes = [final_allowed, final_denied]
+colors = ['#4CAF50', '#f44336']
+explode = (0.05, 0.05)
 
-    plt.bar(x - width/2, allowed_vals, width, label='Разрешено', color='#4CAF50')
-    plt.bar(x + width/2, denied_vals, width, label='Запрещено', color='#f44336')
+plt.figure()
+plt.pie(sizes, labels=labels, autopct='%1.1f%%', colors=colors, explode=explode, shadow=True)
+plt.title('Соотношение разрешённых и запрещённых операций доступа')
+plt.savefig('chart_1.png')
+plt.close()
 
-    plt.xlabel('Пользователь')
-    plt.ylabel('Количество операций')
-    plt.title('Доступ к данным по пользователям')
-    plt.xticks(x, user_stats.index, rotation=45, ha='right')
-    plt.legend()
-    plt.tight_layout()
-    plt.savefig('chart_2.png', dpi=150)
-
-# Динамика событий по времени (
 df_time = df_legit.copy()
 if not df_time.empty:
     df_time['time_sec'] = df_time['timestamp'].dt.floor('s')
     timeline_allowed = df_time[df_time['final_allowed'] == True].groupby('time_sec').size()
     timeline_denied = df_time[df_time['final_allowed'] == False].groupby('time_sec').size()
-    plt.figure(figsize=(12, 5))
+
+    plt.figure()
     if not timeline_allowed.empty:
         plt.plot(timeline_allowed.index, timeline_allowed.values, 'g-', label='Разрешено', linewidth=2)
     if not timeline_denied.empty:
         plt.plot(timeline_denied.index, timeline_denied.values, 'r-', label='Запрещено', linewidth=2)
+
     plt.xlabel('Время')
     plt.ylabel('Количество событий')
     plt.title('Динамика обращений к данным по времени')
     plt.legend()
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
-    plt.savefig('chart_3.png', dpi=150)
+    plt.savefig('chart_2.png', dpi=150)
     plt.close()
+
+# Источники: 
+# 1. https://hostingru.net/faq/quest/limits-zapros.html
+# 2. https://www.kogifi.com/articles/how-to-implement-rate-limiting-in-enterprise-apis
+# 3. https://docs.litespeedtech.com/lsws/cp/cpanel/antiddos/
+# 4. https://zenodo.org/records/17295642

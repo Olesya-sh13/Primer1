@@ -1,0 +1,30 @@
+{
+  "Геологическая модель (RMS)": {
+    "ip_address": "10.10.1.10",
+    "owner_department": "Геология",
+    "criticality": 5,
+    "data_type": "geological_model",
+    "active": true
+  },
+  "Симуляция резервуара (Tempest)": {
+    "ip_address": "10.10.1.11",
+    "owner_department": "Геология",
+    "criticality": 4,
+    "data_type": "reservoir_simulation",
+    "active": true
+  },
+  "Телеметрия скважин (OpsLink)": {
+    "ip_address": "10.10.2.20",
+    "owner_department": "Добыча",
+    "criticality": 5,
+    "data_type": "telemetry",
+    "active": true
+  },
+  "Корпоративная БД (Epos)": {
+    "ip_address": "10.10.3.30",
+    "owner_department": "ИТ",
+    "criticality": 5,
+    "data_type": "corporate_db",
+    "active": true
+  }
+}

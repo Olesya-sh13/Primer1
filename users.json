@@ -1,0 +1,32 @@
+{
+  "Геолог": {
+    "full_name": "Иванов А.И.",
+    "department": "Геологический отдел",
+    "security_level": 4,
+    "active": true
+  },
+  "Петрофизик": {
+    "full_name": "Петров В.С.",
+    "department": "Петрофизический отдел",
+    "security_level": 3,
+    "active": true
+  },
+  "Инженер-разработчик": {
+    "full_name": "Сидоров К.И.",
+    "department": "Отдел разработки",
+    "security_level": 5,
+    "active": true
+  },
+  "Оператор": {
+    "full_name": "Кузнецова М.А.",
+    "department": "Отдел нефтепереработки",
+    "security_level": 2,
+    "active": true
+  },
+  "Аудитор": {
+    "full_name": "Смирнов Д.В.",
+    "department": "Служба безопасности",
+    "security_level": 1,
+    "active": true
+  }
+}
